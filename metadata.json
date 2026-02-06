@@ -1,0 +1,8 @@
+{
+  "name": "LeoFocus - Quản lý Lịch trình & Mục tiêu Thông minh",
+  "description": "Ứng dụng quản lý thời gian và mục tiêu dài hạn cá nhân với sự hỗ trợ của trí tuệ nhân tạo Gemini, thiết kế theo triết lý local-first để bảo mật dữ liệu tuyệt đối.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ]
+}
