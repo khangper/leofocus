@@ -8,7 +8,7 @@ import AnalyticsPage from './components/AnalyticsPage';
 import AiSuggestionsPage from './components/AiSuggestionsPage';
 import Modal, { ActivityForm, HabitForm, GoalForm } from './components/Modals';
 import { Activity, Category, AppState, Habit, Goal } from './types';
-import { mockApi } from './services/mockApi'; // Import Mock API giả lập
+import { mockApi } from './services/mockApi'; 
 
 const App: React.FC = () => {
   // Khởi tạo state trống ban đầu
@@ -33,23 +33,35 @@ const App: React.FC = () => {
   const [editingHabit, setEditingHabit] = useState<Habit | undefined>();
   const [editingGoal, setEditingGoal] = useState<Goal | undefined>();
   const [targetDeleteId, setTargetDeleteId] = useState<string | null>(null);
-const today = new Date().toISOString().slice(0, 10);
+// const today = new Date().toISOString().slice(0, 10);
 
-const normalizedHabits = state.habits.map(habit => {
-  if (habit.lastCompletedDate !== today) {
-    return { ...habit, completedToday: false };
-  }
-  return habit;
-});
+// const normalizedHabits = state.habits.map(habit => {
+//   if (habit.lastCompletedDate !== today) {
+//     return { ...habit, completedToday: false };
+//   }
+//   return habit;
+// });
+const formatLocalDate = (date: Date) => {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
 const getWeekStart = (date: Date) => {
-  const d = new Date(date);
-  const day = d.getDay() === 0 ? 7 : d.getDay(); // CN = 7
-  d.setDate(d.getDate() - day + 1); // Thứ 2
-  d.setHours(0, 0, 0, 0);
+  const d = new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate()
+  ); // loại bỏ giờ phút
+
+  const day = d.getDay();
+  const diff = day === 0 ? -6 : 1 - day;
+
+  d.setDate(d.getDate() + diff);
   return d;
 };
 
-const copyWeekToNext = () => {
+const copyWeekToNext = async () => {
   const currentWeekStart = getWeekStart(currentWeekDate);
 
   const nextWeekStart = new Date(currentWeekStart);
@@ -74,12 +86,17 @@ const copyWeekToNext = () => {
       return {
         ...a,
         id: crypto.randomUUID(),
-        date: newDate.toISOString().split('T')[0],
+        date: formatLocalDate(newDate),
         completed: false,
       };
     });
 
-  // ✅ UPDATE STATE ĐÚNG KIỂU useState
+  // 🔥 LƯU VÀO LOCAL STORAGE QUA mockApi
+  for (const activity of newActivities) {
+    await mockApi.saveActivity(activity);
+  }
+
+  // 🔥 Sau đó update UI
   setState(prev => ({
     ...prev,
     activities: [...prev.activities, ...newActivities],
@@ -88,40 +105,35 @@ const copyWeekToNext = () => {
   setCurrentWeekDate(nextWeekStart);
 };
 
-
+const today = formatLocalDate(new Date());
 
 const toggleHabit = async (id: string) => {
   const habit = state.habits.find(h => h.id === id);
-  if (!habit) return;
+  if (!habit || habit.completedToday) return;
 
-  const today = new Date().toISOString().slice(0, 10);
-  if (habit.completedToday) return;
+  const today = formatLocalDate(new Date());
 
-  let newStreak = habit.streak;
-
-  const yesterday = new Date();
-  yesterday.setDate(yesterday.getDate() - 1);
-  const yesterdayStr = yesterday.toISOString().slice(0, 10);
-
-  if (habit.lastCompletedDate === yesterdayStr) {
-    newStreak += 1;
-  } else {
-    newStreak = 1;
-  }
+  const yesterdayDate = new Date();
+  yesterdayDate.setDate(yesterdayDate.getDate() - 1);
+  const yesterday = formatLocalDate(yesterdayDate);
 
   const updatedHabit: Habit = {
     ...habit,
-    streak: newStreak,
     completedToday: true,
-    lastCompletedDate: today
+    lastCompletedDate: today,
+    streak:
+      habit.lastCompletedDate === yesterday
+        ? habit.streak + 1
+        : 1
   };
 
   await mockApi.saveHabit(updatedHabit);
 
-  // 🔥 Cập nhật state
   setState(prev => ({
     ...prev,
-    habits: prev.habits.map(h => h.id === id ? updatedHabit : h)
+    habits: prev.habits.map(h =>
+      h.id === id ? updatedHabit : h
+    )
   }));
 };
   // 1. Khởi tạo dữ liệu từ API khi load trang
@@ -154,7 +166,7 @@ const toggleHabit = async (id: string) => {
       ...data,
       id: editingActivity?.id || Math.random().toString(36).substr(2, 9),
       completed: data.completed ?? false,
-      date: data.date ?? new Date().toISOString().split('T')[0],
+      date: data.date ?? formatLocalDate(new Date()),
       priority: data.priority ?? 2
     } as Activity;
 
@@ -215,22 +227,7 @@ const toggleHabit = async (id: string) => {
     setEditingHabit(undefined);
   };
 
-  const handleToggleHabit = async (id: string) => {
-    const habit = state.habits.find(h => h.id === id);
-    if (!habit) return;
-
-    const updatedHabit = {
-      ...habit,
-      completedToday: !habit.completedToday,
-      streak: habit.completedToday ? habit.streak - 1 : habit.streak + 1
-    };
-
-    await mockApi.saveHabit(updatedHabit);
-    setState(prev => ({
-      ...prev,
-      habits: prev.habits.map(h => h.id === id ? updatedHabit : h)
-    }));
-  };
+ 
 
   // 5. Dark Mode Sync
   const toggleDarkMode = async () => {
@@ -297,10 +294,10 @@ const toggleHabit = async (id: string) => {
         <Sidebar 
           habits={state.habits} 
           onAddActivity={(title, category) => {
-            setEditingActivity({ id: '', title, category, startTime: '08:00', endTime: '09:00', date: new Date().toISOString().split('T')[0], completed: false, priority: 2 });
+            setEditingActivity({ id: '', title, category, startTime: '08:00', endTime: '09:00', date:formatLocalDate(new Date()), completed: false, priority: 2 });
             setActivityModalOpen(true);
           }} 
-          onToggleHabit={handleToggleHabit}
+          onToggleHabit={toggleHabit}
           activeTab={activeTab}
           onTabChange={setActiveTab}
         />
@@ -323,9 +320,10 @@ const toggleHabit = async (id: string) => {
           {/* ⬅️ Tuần trước */}
 <button
   onClick={() => {
-    const prev = new Date(currentWeekDate);
-    prev.setDate(prev.getDate() - 7);
-    setCurrentWeekDate(prev);
+const currentMonday = getWeekStart(currentWeekDate);
+const prevMonday = new Date(currentMonday);
+prevMonday.setDate(prevMonday.getDate() - 7);
+setCurrentWeekDate(prevMonday);
   }}
   className="px-3 py-2 rounded-xl bg-orange-100 hover:bg-orange-200
     dark:bg-card-dark dark:hover:bg-orange-900/40
@@ -340,9 +338,10 @@ const toggleHabit = async (id: string) => {
           {/* ➡️ Tuần sau */}
 <button
   onClick={() => {
-    const next = new Date(currentWeekDate);
-    next.setDate(next.getDate() + 7);
-    setCurrentWeekDate(next);
+const currentMonday = getWeekStart(currentWeekDate);
+const nextMonday = new Date(currentMonday);
+nextMonday.setDate(nextMonday.getDate() + 7);
+setCurrentWeekDate(nextMonday);
   }}
   className="px-3 py-2 rounded-xl bg-orange-100 hover:bg-orange-200
     dark:bg-card-dark dark:hover:bg-orange-900/40
@@ -356,6 +355,7 @@ const toggleHabit = async (id: string) => {
 
           {/* ⭐ Lập kế hoạch tuần sau */}
           <button
+          
             onClick={copyWeekToNext}
             className="gold-gradient text-white rounded-xl px-4 py-2.5
               flex items-center gap-2 text-sm font-bold shadow-lg"
