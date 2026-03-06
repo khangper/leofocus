@@ -17,57 +17,107 @@ interface AiSuggestionsPageProps {
 }
 
 const AiSuggestionsPage: React.FC<AiSuggestionsPageProps> = ({ currentActivities, goals, onApply }) => {
+
   const [suggestions, setSuggestions] = useState<Partial<Activity>[]>([]);
   const [loading, setLoading] = useState(false);
   const [chatInput, setChatInput] = useState('');
   const [chatHistory, setChatHistory] = useState<ChatMessage[]>([]);
   const [isTyping, setIsTyping] = useState(false);
+
   const chatEndRef = useRef<HTMLDivElement>(null);
 
-  const fetchSuggestions = async () => {
-    setLoading(true);
-    const result = await gemini.getStructuredSuggestions(currentActivities, goals);
-    setSuggestions(result);
-    setLoading(false);
-  };
+  // 🔥 tránh React StrictMode gọi API 2 lần
+  const hasFetched = useRef(false);
 
-  useEffect(() => {
-    fetchSuggestions();
-  }, []);
+  // 🔥 cooldown tránh spam Gemini
+  const lastCall = useRef(0);
+
+  // const fetchSuggestions = async () => {
+
+  //   const now = Date.now();
+
+  //   if (now - lastCall.current < 5000) {
+  //     console.log("Skip AI call (cooldown)");
+  //     return;
+  //   }
+
+  //   lastCall.current = now;
+
+  //   setLoading(true);
+
+  //   const result = await gemini.getStructuredSuggestions(
+  //     currentActivities.slice(-15),
+  //     goals
+  //   );
+
+  //   setSuggestions(result);
+
+  //   setLoading(false);
+  // };
+
+  // useEffect(() => {
+
+  //   if (hasFetched.current) return;
+
+  //   hasFetched.current = true;
+
+  //   fetchSuggestions();
+
+  // }, []);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [chatHistory, isTyping]);
 
-  const handleSendMessage = async () => {
-    if (!chatInput.trim()) return;
-    const userMsg = chatInput;
-    setChatInput('');
-    setChatHistory(prev => [...prev, { role: 'user', text: userMsg }]);
-    setIsTyping(true);
+const handleSendMessage = async () => {
 
-    const response = await gemini.chatAndExtract(userMsg, { activities: currentActivities, goals });
-    
-    const newAiMessage: ChatMessage = {
-      role: 'ai',
-      text: response.text,
-      suggestedActivities: response.activities
-    };
+  if (!chatInput.trim()) return;
+  if (isTyping) return;
 
-    setChatHistory(prev => [...prev, newAiMessage]);
-    
-    // Tự động cập nhật danh sách đề xuất bên trái nếu AI có gợi ý mới
-    if (response.activities && response.activities.length > 0) {
-      setSuggestions(prev => {
-        // Lọc trùng theo title để tránh lặp lại quá nhiều
-        const titles = new Set(prev.map(p => p.title));
-        const newOnes = response.activities.filter(a => !titles.has(a.title));
-        return [...newOnes, ...prev].slice(0, 10); // Giữ tối đa 10 gợi ý
-      });
-    }
+  const userMsg = chatInput;
 
-    setIsTyping(false);
-  };
+  setChatInput("");
+
+  setChatHistory(prev => [
+    ...prev,
+    { role: "user", text: userMsg }
+  ]);
+
+  setIsTyping(true);
+
+  const response = await gemini.chatAndExtract(userMsg, {
+    activities: currentActivities,
+    goals
+  });
+
+  const aiMessage = {
+  role: "ai" as const,
+  text: response.text,
+  suggestedActivities: response.activities
+};
+ 
+
+  if (response.activities?.length) {
+
+    setSuggestions(prev => {
+
+      const titles = new Set(
+        prev.map(p => p.title).filter(Boolean)
+      );
+
+      const newOnes = response.activities.filter(
+        (a: Partial<Activity>) =>
+          a.title && !titles.has(a.title)
+      );
+
+      return [...newOnes, ...prev].slice(0, 10);
+
+    });
+
+  }
+
+  setIsTyping(false);
+};
 
   return (
     <div className="flex flex-col gap-8 h-full max-w-6xl mx-auto pb-8">
@@ -79,14 +129,14 @@ const AiSuggestionsPage: React.FC<AiSuggestionsPageProps> = ({ currentActivities
           </h2>
           <p className="text-sm text-orange-400 mt-1 font-medium italic">Tối ưu hóa lịch trình bằng trí tuệ nhân tạo</p>
         </div>
-        <button 
+        {/* <button 
           onClick={fetchSuggestions}
           disabled={loading}
           className="gold-gradient text-white px-6 py-3 rounded-2xl font-bold shadow-xl hover:scale-105 transition-all disabled:opacity-50 flex items-center gap-2"
         >
           <span className={`material-symbols-outlined ${loading ? 'animate-spin' : ''}`}>sync</span>
           {loading ? 'Đang phân tích...' : 'Làm mới đề xuất'}
-        </button>
+        </button> */}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 flex-1 min-h-0">
@@ -105,29 +155,6 @@ const AiSuggestionsPage: React.FC<AiSuggestionsPageProps> = ({ currentActivities
                <p className="text-xs font-bold text-orange-400 text-center">AI đang tổng hợp ý kiến...</p>
             </div>
           ) : (
-            // <div className="flex flex-col gap-3">
-            //   {suggestions.length === 0 && !loading && (
-            //     <div className="text-center p-8 bg-white/50 dark:bg-card-dark/50 rounded-3xl border border-dashed border-orange-100 dark:border-border-dark">
-            //       <p className="text-xs text-orange-300 font-bold">Hãy hỏi ChatBot để nhận đề xuất mới!</p>
-            //     </div>
-            //   )}
-            //   {suggestions.map((s, idx) => (
-            //     <div key={idx} className="bg-white dark:bg-card-dark rounded-2xl p-4 border border-orange-100 dark:border-border-dark shadow-sm hover:shadow-md transition-all group">
-            //       <div className="flex justify-between items-start mb-2">
-            //         <span className={`text-[8px] font-black uppercase px-2 py-0.5 rounded-full border ${COLORS[s.category as Category]}`}>{s.category}</span>
-            //         <span className="text-[9px] font-bold text-orange-400">{s.startTime} - {s.endTime}</span>
-            //       </div>
-            //       <h4 className="text-sm font-black text-orange-900 dark:text-orange-50 mb-1">{s.title}</h4>
-            //       <p className="text-[10px] text-orange-400/80 mb-4 line-clamp-2 italic">"{s.notes}"</p>
-            //       <button 
-            //         onClick={() => onApply(s)}
-            //         className="w-full py-2 bg-primary/10 hover:bg-primary text-primary hover:text-white rounded-xl font-bold text-[10px] transition-all flex items-center justify-center gap-1"
-            //       >
-            //         <span className="material-symbols-outlined text-sm">add_task</span> Áp dụng
-            //       </button>
-            //     </div>
-            //   ))}
-            // </div>
             <div className="flex flex-col gap-3">
   {suggestions.map((s, idx) => (
     <div key={idx} className="bg-white dark:bg-card-dark rounded-2xl p-4 border border-orange-100 dark:border-border-dark shadow-sm hover:shadow-md transition-all group">
@@ -136,8 +163,9 @@ const AiSuggestionsPage: React.FC<AiSuggestionsPageProps> = ({ currentActivities
         <span className="text-[9px] font-bold text-orange-400">{s.startTime} - {s.endTime}</span>
       </div>
       <h4 className="text-sm font-black text-orange-900 dark:text-orange-50 mb-1">{s.title}</h4>
+      {s.notes && (
       <p className="text-[10px] text-orange-400/80 mb-4 line-clamp-2 italic">"{s.notes}"</p>
-      
+      )}
       {/* Thêm phần chọn ngày */}
       <input
         type="date"
