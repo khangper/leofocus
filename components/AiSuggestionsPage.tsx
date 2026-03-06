@@ -95,7 +95,10 @@ const handleSendMessage = async () => {
   text: response.text,
   suggestedActivities: response.activities
 };
- 
+ setChatHistory(prev => [
+  ...prev,
+  aiMessage
+]);
 
   if (response.activities?.length) {
 

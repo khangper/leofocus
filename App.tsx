@@ -267,9 +267,9 @@ const toggleHabit = async (id: string) => {
           <div className="flex items-center gap-3 cursor-pointer" onClick={() => setActiveTab('schedule')}>
 <div className="size-9 rounded-lg flex items-center justify-center text-white shadow-lg">
   <img
-    src="/src/assets/lion.png"
+    src="https://logo-icons.com/cdn/shop/files/201-logo-1712247205.603color-DAA520.svg?v=1712759419&width=416"
     alt="Lion Icon"
-    className="w-12 h-12 object-contain" // Điều chỉnh kích thước icon ở đây
+    className="w-12 h-12 object-contain" 
   />
 </div>
 
